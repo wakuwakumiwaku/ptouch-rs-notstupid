@@ -687,20 +687,24 @@ pub fn render_elements_with_options(
             }
             LabelElement::QrCode {
                 content,
-                bitmap,
                 rotation,
                 target_height,
                 flip_h,
                 flip_v,
+                ..
             } => {
-                let seg = render_qr_segment(
-                    bitmap.as_ref(),
-                    content,
-                    *rotation,
-                    *target_height,
-                    tape_width_px,
-                )
-                .map(|s| s.mirrored(*flip_h, *flip_v));
+                // Blank placeholders are optional; a nonblank code must render.
+                let seg = if content.trim().is_empty() {
+                    None
+                } else {
+                    let qr = crate::qr::render_qr_on_tape(
+                        content,
+                        *target_height,
+                        tape_width_px,
+                        *rotation,
+                    )?;
+                    Some(qr.mirrored(*flip_h, *flip_v))
+                };
                 if let Some(ref s) = seg {
                     fixed_width_px += s.width();
                 }
@@ -1105,27 +1109,6 @@ fn render_image_segment(
     } else {
         Some(bmp.fit_height(tape_width_px))
     }
-}
-
-/// Render a QR code element to a tape-height bitmap, or `None` to skip it.
-fn render_qr_segment(
-    _cached: Option<&LabelBitmap>,
-    content: &str,
-    rotation: f32,
-    target_height: Option<u32>,
-    tape_width_px: u32,
-) -> Option<LabelBitmap> {
-    if content.trim().is_empty() {
-        return None;
-    }
-    let desired_h = target_height.unwrap_or(tape_width_px).min(tape_width_px);
-    let mut qr_bmp = crate::qr::render_qr_code(content, desired_h).ok()?;
-
-    if is_rotated(rotation) {
-        qr_bmp = qr_bmp.rotate(rotation);
-    }
-
-    Some(qr_bmp.fit_height(tape_width_px))
 }
 
 /// Returns true if the angle is not effectively a multiple of 360 degrees.

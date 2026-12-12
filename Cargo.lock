@@ -3094,6 +3094,7 @@ dependencies = [
  "log",
  "ptouch-core",
  "ptouch-render",
+ "tempfile",
 ]
 
 [[package]]

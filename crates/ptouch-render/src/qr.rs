@@ -54,6 +54,30 @@ pub fn render_qr_code(content: &str, target_height: u32) -> Result<LabelBitmap> 
     Ok(bitmap)
 }
 
+/// Render a complete symbol on the printable area. The low-level encoder keeps
+/// at least one pixel per module, which can be taller than narrow tape. Never
+/// let centering crop the matrix or its quiet zone, including after rotation.
+pub fn render_qr_on_tape(
+    content: &str,
+    target_height: Option<u32>,
+    tape_width_px: u32,
+    rotation: f32,
+) -> Result<LabelBitmap> {
+    let desired = target_height.unwrap_or(tape_width_px).min(tape_width_px);
+    let mut bitmap = render_qr_code(content, desired)?;
+    if rotation != 0.0 {
+        bitmap = bitmap.rotate(rotation);
+    }
+    if bitmap.height() > tape_width_px {
+        return Err(RenderError::Layout(format!(
+            "QR code needs {} pixels including its quiet zone, but tape has {}. Use wider tape or a shorter payload.",
+            bitmap.height(),
+            tape_width_px
+        )));
+    }
+    Ok(bitmap.fit_height(tape_width_px))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
