@@ -65,6 +65,8 @@ Switch to **View All Labels** to manage a batch (`.ptb`) with live previews, per
 
 ![QR code controls](docs/images/ptouch-gui-qr-controls.png)
 
+A nonblank QR code that cannot be encoded or cannot fit on the tape now stops rendering instead of being dropped or cropped. Shorten the value or use wider tape.
+
 QR codes render directly to 1-bit bitmaps using integer pixel scaling per module and a 4-module quiet zone, avoiding grayscale anti-aliasing blur on 180/360 DPI thermal heads. Built-in presets cover URLs, Wi-Fi strings (`WIFI:S:...`), and `{{placeholder}}` asset tags, with 90-degree rotation steps.
 
 ### Quick batch generator

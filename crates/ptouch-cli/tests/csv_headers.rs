@@ -297,3 +297,58 @@ fn large_csv_replays_the_first_record_and_quoted_newlines_exactly_once() {
         );
     }
 }
+
+#[test]
+fn invalid_qr_never_publishes_a_label_with_only_the_other_elements() {
+    let dir = TestDir::new();
+    let layout = "version = 1\ntape_width_mm = 12\nfont_name = 'Inter'\nfont_margin = 0\n\
+                  [[elements]]\ntype = 'cut_mark'\n\
+                  [[elements]]\ntype = 'qr_code'\ncontent = '{{code}}'\n";
+    fs::write(dir.0.join("label.ptl"), layout).unwrap();
+    for (length, reason) in [(600, "tape"), (5000, "generation failed")] {
+        fs::write(dir.0.join("row-1.png"), b"previous").unwrap();
+        let input = format!("code\n{}\n", "x".repeat(length));
+        let out = dir.run(&["--csv", "-", "-o", "row-{n}.png"], Some(&input));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("QR") && stderr.contains(reason), "{stderr}");
+        assert_eq!(fs::read(dir.0.join("row-1.png")).unwrap(), b"previous");
+    }
+    assert_success(dir.run(&["--set", "code=ITEM-42", "-o", "single.png"], None));
+    assert_success(dir.run(
+        &["--csv", "-", "-o", "row-{n}.png"],
+        Some("code\nITEM-42\n"),
+    ));
+    assert_eq!(
+        fs::read(dir.0.join("row-1.png")).unwrap(),
+        fs::read(dir.0.join("single.png")).unwrap()
+    );
+}
+
+#[test]
+fn direct_qr_requires_room_for_the_whole_symbol_and_quiet_zone() {
+    let dir = TestDir::new();
+    let export = |height: &str| {
+        Command::new(env!("CARGO_BIN_EXE_ptouch"))
+            .current_dir(&dir.0)
+            .args([
+                "print",
+                "--qr",
+                "A",
+                "--tape-width",
+                height,
+                "-o",
+                "code.png",
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    assert_success(export("29"));
+    let png = fs::read(dir.0.join("code.png")).unwrap();
+    assert_eq!(&png[16..24], &[0, 0, 0, 29, 0, 0, 0, 29]);
+    let output = export("28");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("QR"));
+    assert_eq!(fs::read(dir.0.join("code.png")).unwrap(), png);
+}

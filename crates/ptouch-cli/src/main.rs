@@ -1017,7 +1017,7 @@ fn build_label(
     // Generate and append QR code if provided
     if let Some(ref qr_content) = args.qr {
         debug!("Generating QR code: {}", qr_content);
-        let qr_bitmap = ptouch_render::qr::render_qr_code(qr_content, print_width)?;
+        let qr_bitmap = ptouch_render::qr::render_qr_on_tape(qr_content, None, print_width, 0.0)?;
         suffix_bitmap = Some(append_bitmap(suffix_bitmap, qr_bitmap));
     }
 
