@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek};
 use std::path::Path;
 use std::process;
 
@@ -809,12 +809,17 @@ fn print_layout_batch(
     }
 
     let base = parse_set_args(&args.set)?;
-    let reader: Box<dyn Read> = if csv_path == "-" {
+    let mut reader: Box<dyn Read> = if csv_path == "-" {
         Box::new(io::stdin())
     } else {
         Box::new(File::open(csv_path)?)
     };
-    let mut rdr = csv::Reader::from_reader(reader);
+    // Validate and replay exactly the same bytes, including for pipes. Spill large
+    // batches to a private temporary file instead of retaining every row in RAM.
+    let mut snapshot = tempfile::spooled_tempfile(1024 * 1024);
+    io::copy(&mut reader, &mut snapshot)?;
+    snapshot.rewind()?;
+    let mut rdr = csv::Reader::from_reader(snapshot);
     let headers: Vec<String> = rdr.headers()?.iter().map(|s| s.to_string()).collect();
 
     // Reject ambiguous bindings before opening a target or producing any labels.
@@ -828,6 +833,12 @@ fn print_layout_batch(
     // Validate the placeholders against the CSV columns plus any --set keys.
     provided.extend(base.keys().cloned());
     validate_vars(&doc.placeholders(), &provided, args.allow_missing)?;
+
+    // A late field-count or UTF-8 error must not leave a printed prefix.
+    let first_row = rdr.position().clone();
+    let mut record = csv::StringRecord::new();
+    while rdr.read_record(&mut record)? {}
+    rdr.seek(first_row)?;
 
     let (print_width, max_px, mut device) = resolve_layout_target(args, &doc)?;
     let dpi = device.as_ref().map_or(doc.dpi, |d| d.dpi());
